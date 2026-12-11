@@ -1,0 +1,70 @@
+{
+  "apiVersion": "rbac.authorization.k8s.io/v1",
+  "kind": "RoleList",
+  "items": [
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"name": "token-reader", "namespace": "prod"},
+      "rules": [
+        {"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"], "resourceNames": ["app-token"]}
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"name": "secret-lister", "namespace": "prod"},
+      "rules": [
+        {
+          "apiGroups": [""],
+          "resources": ["secrets"],
+          "verbs": ["list", "watch"],
+          "resourceNames": ["app-token"]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"name": "limited-reader", "namespace": "prod"},
+      "rules": [
+        {
+          "apiGroups": [""],
+          "resources": ["pods", "configmaps"],
+          "verbs": ["get"],
+          "resourceNames": ["app-config"]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"name": "role-escalator", "namespace": "prod"},
+      "rules": [
+        {
+          "apiGroups": ["rbac.authorization.k8s.io"],
+          "resources": ["roles"],
+          "verbs": ["escalate", "bind"]
+        },
+        {
+          "apiGroups": ["rbac.authorization.k8s.io"],
+          "resources": ["rolebindings"],
+          "verbs": ["create", "update", "patch"]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {"name": "limited-reader", "namespace": "staging"},
+      "rules": [
+        {
+          "apiGroups": [""],
+          "resources": ["pods", "configmaps"],
+          "verbs": ["get"],
+          "resourceNames": ["app-config"]
+        }
+      ]
+    }
+  ]
+}

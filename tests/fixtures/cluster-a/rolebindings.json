@@ -1,0 +1,83 @@
+{
+  "apiVersion": "rbac.authorization.k8s.io/v1",
+  "kind": "RoleBindingList",
+  "items": [
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "app-secret-reader", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "secret-reader"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "app", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "app-pod-exec", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "pod-executor"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "app", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "orphan-secret-reader", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "secret-reader"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "orphan-priv", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "default-token-reader", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "token-reader"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "default", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "alice-reader", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "limited-reader"},
+      "subjects": [{"apiGroup": "rbac.authorization.k8s.io", "kind": "User", "name": "alice"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "deployer-binding", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "pod-creator"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "deployer", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "release-bot-escalator", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "role-escalator"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "release-bot", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "ghost-binding", "namespace": "prod"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "does-not-exist"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "app", "namespace": "prod"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "ops-aggregated", "namespace": "staging"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "aggregated-ops"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "ops", "namespace": "staging"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "viewer-reader", "namespace": "staging"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "limited-reader"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "viewer", "namespace": "staging"}]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {"name": "app-token-minter", "namespace": "staging"},
+      "roleRef": {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "sa-token-minter"},
+      "subjects": [{"apiGroup": "", "kind": "ServiceAccount", "name": "app", "namespace": "staging"}]
+    }
+  ]
+}

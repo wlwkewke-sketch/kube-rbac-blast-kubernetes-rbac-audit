@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: PodList
+items:
+  - apiVersion: v1
+    kind: Pod
+    metadata:
+      name: debug
+      namespace: prod
+    spec:
+      serviceAccountName: app
+      automountServiceAccountToken: false

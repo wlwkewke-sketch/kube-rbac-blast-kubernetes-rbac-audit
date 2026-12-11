@@ -1,0 +1,107 @@
+{
+  "kind": "List",
+  "items": [
+    {
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "quiet",
+        "namespace": "prod"
+      }
+    },
+    {
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "app",
+        "namespace": "prod"
+      }
+    },
+    {
+      "kind": "Role",
+      "metadata": {
+        "name": "reader",
+        "namespace": "prod"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "configmaps"
+          ],
+          "verbs": [
+            "get"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "read-config",
+        "namespace": "prod"
+      },
+      "roleRef": {
+        "kind": "Role",
+        "name": "reader"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "quiet",
+          "namespace": "prod"
+        }
+      ]
+    },
+    {
+      "kind": "Pod",
+      "metadata": {
+        "name": "web",
+        "namespace": "prod"
+      },
+      "spec": {
+        "serviceAccountName": "app"
+      }
+    },
+    {
+      "kind": "Role",
+      "metadata": {
+        "name": "secret-reader",
+        "namespace": "prod"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "secrets"
+          ],
+          "verbs": [
+            "get",
+            "list",
+            "watch"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "read-secrets",
+        "namespace": "prod"
+      },
+      "roleRef": {
+        "kind": "Role",
+        "name": "secret-reader"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "app",
+          "namespace": "prod"
+        }
+      ]
+    }
+  ]
+}
