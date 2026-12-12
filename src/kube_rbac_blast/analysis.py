@@ -462,7 +462,31 @@ class Analysis:
         # permissions exceed its own when it also holds bind on that
         # role. Binding write on its own therefore does not grant
         # cluster-admin; it can only re-grant permissions already held.
-        has_bind = any(
+        # Bind is checked against the referenced role's resource, so
+        # binding ClusterRole/cluster-admin takes bind on clusterroles
+        # naming it (or unrestricted), not a bind on roles. An
+        # unrestricted bind on roles still lets a namespace binding
+        # writer attach any Role in its namespace beyond its own
+        # permissions, without any ClusterRole claim.
+        bind_cluster_admin = any(
+            g.rule is not None
+            and _group_matches(g.rule, RBAC_GROUP)
+            and _res_matches(g.rule, "clusterroles")
+            and _verb_matches(g.rule, "bind")
+            and (not g.rule.resource_names or "cluster-admin" in g.rule.resource_names)
+            for g in grants
+        )
+        bind_roles = any(
+            g.rule is not None
+            and _group_matches(g.rule, RBAC_GROUP)
+            and _res_matches(g.rule, "roles")
+            and _verb_matches(g.rule, "bind")
+            and not g.rule.resource_names
+            for g in grants
+        )
+        # A bind restricted to named roles still lets the holder bind
+        # those roles beyond its own permissions.
+        bind_named = any(
             g.rule is not None
             and _group_matches(g.rule, RBAC_GROUP)
             and any(_res_matches(g.rule, res) for res in ("roles", "clusterroles"))
@@ -470,7 +494,7 @@ class Analysis:
             for g in grants
         )
         scope_text = "cluster-wide" if key[1] == "cluster" else f"in namespace {key[2]}"
-        if writes_cluster_bindings and not has_bind:
+        if writes_cluster_bindings and not bind_cluster_admin:
             severity = "HIGH"
             message = (
                 f"{display} can write ClusterRoleBindings cluster-wide; without the bind "
@@ -483,7 +507,7 @@ class Analysis:
                 f"{display} can write ClusterRoleBindings cluster-wide and has bind rights, "
                 "so it can therefore grant itself cluster-admin."
             )
-        elif key[1] == "cluster" and writes_bindings and not has_bind:
+        elif key[1] == "cluster" and writes_bindings and not bind_cluster_admin:
             severity = "HIGH"
             message = (
                 f"{display} can write RoleBindings in every namespace cluster-wide; without "
@@ -504,20 +528,34 @@ class Analysis:
                 "alone does not attach it to this identity, but combined with bind rights, "
                 "binding write, or escalate it is cluster takeover."
             )
-        elif writes_bindings and not has_bind:
+        elif writes_bindings and bind_cluster_admin:
+            severity = "HIGH"
+            message = (
+                f"{display} can write RoleBindings in namespace {key[2]} and has bind "
+                "rights, so it can grant itself a namespace-scoped ClusterRole, including "
+                "cluster-admin's rules in that namespace."
+            )
+        elif writes_bindings and bind_roles:
+            severity = "HIGH"
+            message = (
+                f"{display} can write RoleBindings in namespace {key[2]} and holds bind "
+                f"on Roles, so it can bind any Role in namespace {key[2]} to itself, "
+                "beyond the permissions it already holds."
+            )
+        elif writes_bindings and bind_named:
+            severity = "HIGH"
+            message = (
+                f"{display} can write RoleBindings in namespace {key[2]} and holds bind "
+                f"on named roles, so it can bind those roles in namespace {key[2]} to "
+                "itself, beyond the permissions it already holds."
+            )
+        elif writes_bindings:
             severity = "MEDIUM"
             message = (
                 f"{display} can write RoleBindings in namespace {key[2]}; without the bind "
                 "verb on the referenced role it can only bind roles whose permissions it "
                 "already holds in that namespace, so this alone does not grant itself "
                 "namespace admin."
-            )
-        elif writes_bindings:
-            severity = "HIGH"
-            message = (
-                f"{display} can write RoleBindings in namespace {key[2]} and has bind "
-                "rights, so it can grant itself a namespace-scoped ClusterRole, including "
-                "cluster-admin's rules in that namespace."
             )
         else:
             severity = "MEDIUM"
@@ -1449,7 +1487,7 @@ class Analysis:
             # which Pods can be exec'd into.
             if (
                 _group_matches(rule, "")
-                and _verb_matches(rule, "create")
+                and _any_verb(rule, ("create", "get"))
                 and (_res_matches(rule, "pods/exec") or _res_matches(rule, "pods/attach"))
             ):
                 seen_pod_sas: set[str] = set()
@@ -1523,11 +1561,22 @@ class Analysis:
         def _bind_allows(pool: list[Grant], resources: tuple[str, ...], role_name: str) -> bool:
             # Binding write alone only attaches roles the creator
             # already holds. Binding a role beyond that takes bind
-            # on that role, unrestricted or naming it directly.
-            grant = _rbac_verb(pool, "bind", resources)
-            if grant is None or grant.rule is None:
-                return False
-            return not grant.rule.resource_names or role_name in grant.rule.resource_names
+            # on that role, unrestricted or naming it directly. Any
+            # qualifying bind grant in the pool counts, not just the
+            # first one found.
+            for grant in pool:
+                rule = grant.rule
+                if rule is None:
+                    continue
+                if not _group_matches(rule, RBAC_GROUP):
+                    continue
+                if not any(_res_matches(rule, res) for res in resources):
+                    continue
+                if not _verb_matches(rule, "bind"):
+                    continue
+                if not rule.resource_names or role_name in rule.resource_names:
+                    return True
+            return False
 
         cluster_pool = [g for g in own_grants if g.scope_kind == "cluster"]
         crb_write = _rbac_write(cluster_pool, ("clusterrolebindings",))
@@ -1558,7 +1607,7 @@ class Analysis:
             ]
             binding_write = _rbac_write(ns_pool, ("rolebindings",))
             if binding_write is not None and _bind_allows(
-                ns_pool, ("roles", "clusterroles"), "cluster-admin"
+                ns_pool, ("clusterroles",), "cluster-admin"
             ):
                 edges.append(
                     (

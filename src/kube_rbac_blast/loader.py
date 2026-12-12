@@ -670,6 +670,18 @@ class _Loader:
         self.load_text(source.text, source.label)
 
 
+def _decode_bytes(raw: bytes) -> str:
+    # Sniff a BOM so exports redirected in Windows PowerShell (UTF-16LE)
+    # and other UTF-16/32 writers parse like the UTF-8 originals.
+    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        return raw.decode("utf-32", errors="replace")
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16", errors="replace")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
 def _check_size(label: str, size: int) -> None:
     if size > MAX_INPUT_BYTES:
         raise InputError(
@@ -687,7 +699,7 @@ def _read_directory(path: Path) -> list[_Source]:
         if child.is_file() and child.suffix.lower() in (".json", ".yaml", ".yml"):
             _check_size(str(child), child.stat().st_size)
             try:
-                text = child.read_text(encoding="utf-8", errors="replace")
+                text = _decode_bytes(child.read_bytes())
             except OSError as exc:
                 raise InputError(f"cannot read {child}: {exc}") from exc
             sources.append(_Source(label=str(child), text=text))
@@ -707,7 +719,7 @@ def _read_zip(path: Path) -> list[_Source]:
                     sources.append(
                         _Source(
                             label=f"{path}!{info.filename}",
-                            text=raw.decode("utf-8", errors="replace"),
+                            text=_decode_bytes(raw),
                         )
                     )
     except InputError:
@@ -730,7 +742,7 @@ def _read_stdin() -> str:
     if buffer is not None:
         raw = buffer.read(MAX_INPUT_BYTES + 1)
         _check_size("<stdin>", len(raw))
-        return raw.decode("utf-8", errors="replace")
+        return _decode_bytes(raw)
     text = sys.stdin.read(MAX_INPUT_BYTES + 1)
     _check_size("<stdin>", len(text))
     return text
@@ -764,7 +776,7 @@ def load_inputs(inputs: list[str], default_namespace: str = "") -> LoadResult:
         elif path.is_file():
             _check_size(str(path), path.stat().st_size)
             try:
-                text = path.read_text(encoding="utf-8", errors="replace")
+                text = _decode_bytes(path.read_bytes())
             except OSError as exc:
                 raise InputError(f"cannot read {path}: {exc}") from exc
             loader.load_source(_Source(label=str(path), text=text))

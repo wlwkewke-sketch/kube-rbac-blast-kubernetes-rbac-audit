@@ -115,11 +115,15 @@ def test_rbac_bind_and_write_namespace():
     # bind verb bites because binding write sits next to it in the same
     # scope (rules are additive). Its escalate verb has no role write
     # beside it, so no RBAC_ESCALATE finding is emitted for that alone.
+    # Binding ClusterRole/cluster-admin takes bind on clusterroles, so a
+    # bind on roles alone raises RBAC_WRITE for Roles only, with no
+    # ClusterRole/cluster-admin claim.
     _l, _r, analysis = _cluster_a()
     findings = _findings_for(analysis, "prod/release-bot")
     by_code = {f.code: f for f in findings}
     assert by_code["RBAC_BIND"].severity == "HIGH"
     assert by_code["RBAC_WRITE"].severity == "HIGH"
+    assert "cluster-admin" not in by_code["RBAC_WRITE"].message
     assert "RBAC_ESCALATE" not in by_code
 
 
@@ -239,3 +243,39 @@ def test_findings_sorted_by_severity_descending():
     values = [ranks[f.severity] for f in analysis.findings]
     assert values == sorted(values, reverse=True)
     assert analysis.findings[0].severity == "CRITICAL"
+
+
+def test_named_role_bind_with_rolebinding_write_stays_high(tmp_path):
+    # bind restricted to one named Role still lets the holder bind that
+    # Role to itself beyond its own permissions, so RBAC_WRITE stays HIGH
+    # and makes no cluster-admin claim.
+    items = [
+        {
+            "kind": "Role",
+            "metadata": {"name": "deployer", "namespace": "prod"},
+            "rules": [
+                {
+                    "apiGroups": ["rbac.authorization.k8s.io"],
+                    "resources": ["rolebindings"],
+                    "verbs": ["create"],
+                },
+                {
+                    "apiGroups": ["rbac.authorization.k8s.io"],
+                    "resources": ["roles"],
+                    "verbs": ["bind"],
+                    "resourceNames": ["db-admin"],
+                },
+            ],
+        },
+        {
+            "kind": "RoleBinding",
+            "metadata": {"name": "deployer", "namespace": "prod"},
+            "roleRef": {"kind": "Role", "name": "deployer"},
+            "subjects": [{"kind": "ServiceAccount", "name": "deploy", "namespace": "prod"}],
+        },
+        {"kind": "ServiceAccount", "metadata": {"name": "deploy", "namespace": "prod"}},
+    ]
+    _l, _r, analysis = _analyze(_write_bundle(tmp_path, items))
+    by_code = {f.code: f for f in _findings_for(analysis, "prod/deploy")}
+    assert by_code["RBAC_WRITE"].severity == "HIGH"
+    assert "cluster-admin" not in by_code["RBAC_WRITE"].message
